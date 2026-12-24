@@ -56,6 +56,13 @@ type K8sCrdClusterEntity struct {
 	UpdatedAt           commtypes.JSONDatetime      `json:"updatedAt"`
 }
 
+// K8sCrdClusterBriefEntity 批量查询集群的精简实体，仅含定位集群所需字段
+type K8sCrdClusterBriefEntity struct {
+	Namespace      string `json:"namespace"`
+	ClusterName    string `json:"clusterName"`
+	K8sClusterName string `json:"k8sClusterName"`
+}
+
 // ClusterTopologyEntity cluster topology entity 定义
 type ClusterTopologyEntity struct {
 	AddonName      string                     `json:"addonName"`

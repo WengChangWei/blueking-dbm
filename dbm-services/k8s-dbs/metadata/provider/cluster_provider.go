@@ -46,6 +46,7 @@ type K8sCrdClusterProvider interface {
 	DeleteClusterByID(id uint64) (uint64, error)
 	FindClusterByID(id uint64) (*metaentity.K8sCrdClusterEntity, error)
 	FindByDbmClusterIDs(clusterIDs []uint64) ([]*metaentity.K8sCrdClusterEntity, error)
+	FindClusterBriefByDbmClusterIDs(clusterIDs []uint64) ([]*metaentity.K8sCrdClusterBriefEntity, error)
 	FindByParams(params *metaentity.ClusterQueryParams) (*metaentity.K8sCrdClusterEntity, error)
 	UpdateCluster(entity *metaentity.K8sCrdClusterEntity) (uint64, error)
 	ListClusters(params *metaentity.ClusterQueryParams,
@@ -411,6 +412,61 @@ func (k *K8sCrdClusterProviderImpl) FindByDbmClusterIDs(clusterIDs []uint64) (
 		clusters = append(clusters, cluster)
 	}
 	return clusters, nil
+}
+
+// FindClusterBriefByDbmClusterIDs 按请求顺序返回集群精简信息（namespace/cluster_name/k8s_cluster_name），
+// 仅查询数据库、不请求 k8s，跳过不存在的 DBM cluster ID。
+func (k *K8sCrdClusterProviderImpl) FindClusterBriefByDbmClusterIDs(clusterIDs []uint64) (
+	[]*metaentity.K8sCrdClusterBriefEntity, error,
+) {
+	clusterModels, err := k.clusterDbAccess.FindByDbmClusterIDs(clusterIDs)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to batch find clusters")
+	}
+
+	// 按 DBM cluster ID 建立映射，跳过不存在的 ID，并保持首次出现优先
+	modelByID := make(map[uint64]*models.K8sCrdClusterModel, len(clusterModels))
+	configIDSet := make(map[uint64]struct{})
+	for _, clusterModel := range clusterModels {
+		if _, exists := modelByID[clusterModel.DbmClusterID]; !exists {
+			modelByID[clusterModel.DbmClusterID] = clusterModel
+			configIDSet[clusterModel.K8sClusterConfigID] = struct{}{}
+		}
+	}
+
+	// 去重后批量查询 k8s cluster config，得到 k8s_cluster_name
+	configIDs := make([]uint64, 0, len(configIDSet))
+	for configID := range configIDSet {
+		configIDs = append(configIDs, configID)
+	}
+	configNameByID := make(map[uint64]string, len(configIDs))
+	configModels, err := k.k8sClusterConfigDbAccess.FindByIDs(configIDs)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to find k8s cluster config by ids")
+	}
+	for _, configModel := range configModels {
+		configNameByID[configModel.ID] = configModel.ClusterName
+	}
+
+	briefs := make([]*metaentity.K8sCrdClusterBriefEntity, 0, len(clusterIDs))
+	briefByID := make(map[uint64]*metaentity.K8sCrdClusterBriefEntity, len(modelByID))
+	for _, clusterID := range clusterIDs {
+		clusterModel, exists := modelByID[clusterID]
+		if !exists {
+			continue
+		}
+		brief, exists := briefByID[clusterID]
+		if !exists {
+			brief = &metaentity.K8sCrdClusterBriefEntity{
+				Namespace:      clusterModel.Namespace,
+				ClusterName:    clusterModel.ClusterName,
+				K8sClusterName: configNameByID[clusterModel.K8sClusterConfigID],
+			}
+			briefByID[clusterID] = brief
+		}
+		briefs = append(briefs, brief)
+	}
+	return briefs, nil
 }
 
 // FindByParams 通过 params 查找 cluster

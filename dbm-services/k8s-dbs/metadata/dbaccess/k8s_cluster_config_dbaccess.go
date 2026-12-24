@@ -38,6 +38,7 @@ type K8sClusterConfigDbAccess interface {
 	Create(model *models.K8sClusterConfigModel) (*models.K8sClusterConfigModel, error)
 	DeleteByID(id uint64) (uint64, error)
 	FindByID(id uint64) (*models.K8sClusterConfigModel, error)
+	FindByIDs(ids []uint64) ([]*models.K8sClusterConfigModel, error)
 	FindByClusterName(name string) (*models.K8sClusterConfigModel, error)
 	Update(model *models.K8sClusterConfigModel) (uint64, error)
 	ListByPage(pagination entity.Pagination) ([]models.K8sClusterConfigModel, int64, error)
@@ -140,6 +141,18 @@ func (k *K8sClusterConfigDbAccessImpl) FindByID(id uint64) (*models.K8sClusterCo
 		return nil, errors.Wrapf(result.Error, "failed to find k8s cluster config with id %d", id)
 	}
 	return &model, nil
+}
+
+// FindByIDs 根据 ID 批量查找 k8s cluster config 元数据
+func (k *K8sClusterConfigDbAccessImpl) FindByIDs(ids []uint64) ([]*models.K8sClusterConfigModel, error) {
+	configs := make([]*models.K8sClusterConfigModel, 0)
+	if len(ids) == 0 {
+		return configs, nil
+	}
+	if err := k.db.Where("id IN (?)", ids).Find(&configs).Error; err != nil {
+		return nil, errors.Wrapf(err, "failed to find k8s cluster config with ids %v", ids)
+	}
+	return configs, nil
 }
 
 // Update 更新元数据接口实现

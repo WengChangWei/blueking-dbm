@@ -91,6 +91,9 @@ func (m *mockClusterProvider) FindClusterByID(_ uint64) (*metaentity.K8sCrdClust
 func (m *mockClusterProvider) FindByDbmClusterIDs(_ []uint64) ([]*metaentity.K8sCrdClusterEntity, error) {
 	return nil, nil
 }
+func (m *mockClusterProvider) FindClusterBriefByDbmClusterIDs(_ []uint64) ([]*metaentity.K8sCrdClusterBriefEntity, error) {
+	return nil, nil
+}
 func (m *mockClusterProvider) FindByParams(_ *metaentity.ClusterQueryParams) (*metaentity.K8sCrdClusterEntity, error) {
 	if m.err != nil {
 		return nil, m.err

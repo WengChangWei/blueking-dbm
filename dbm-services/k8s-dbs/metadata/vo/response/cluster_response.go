@@ -136,3 +136,10 @@ type AddonComponentResponse struct {
 	Alias       string `json:"alias"`
 	Description string `json:"description"`
 }
+
+// K8sCrdClusterBriefResponse 批量查询集群的精简返回结构
+type K8sCrdClusterBriefResponse struct {
+	Namespace      string `json:"namespace"`
+	ClusterName    string `json:"clusterName"`
+	K8sClusterName string `json:"k8sClusterName"`
+}

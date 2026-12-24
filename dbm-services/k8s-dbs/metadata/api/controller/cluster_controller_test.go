@@ -17,17 +17,19 @@ import (
 
 type batchClusterProviderStub struct {
 	provider.K8sCrdClusterProvider
-	find func([]uint64) ([]*entity.K8sCrdClusterEntity, error)
+	find func([]uint64) ([]*entity.K8sCrdClusterBriefEntity, error)
 }
 
-func (p *batchClusterProviderStub) FindByDbmClusterIDs(ids []uint64) ([]*entity.K8sCrdClusterEntity, error) {
+func (p *batchClusterProviderStub) FindClusterBriefByDbmClusterIDs(
+	ids []uint64,
+) ([]*entity.K8sCrdClusterBriefEntity, error) {
 	return p.find(ids)
 }
 
 func TestBatchGetClusterInfoByClusterIDsNotFound(t *testing.T) {
-	stub := &batchClusterProviderStub{find: func(ids []uint64) ([]*entity.K8sCrdClusterEntity, error) {
+	stub := &batchClusterProviderStub{find: func(ids []uint64) ([]*entity.K8sCrdClusterBriefEntity, error) {
 		require.Equal(t, []uint64{999}, ids)
-		return []*entity.K8sCrdClusterEntity{}, nil
+		return []*entity.K8sCrdClusterBriefEntity{}, nil
 	}}
 	w := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(w)
@@ -58,10 +60,10 @@ func TestBatchGetClusterInfoByClusterIDs(t *testing.T) {
 			body, err := json.Marshal(request.BatchGetClusterRequest{ClusterIDs: ids})
 			require.NoError(t, err)
 			called := false
-			stub := &batchClusterProviderStub{find: func(clusterIDs []uint64) ([]*entity.K8sCrdClusterEntity, error) {
+			stub := &batchClusterProviderStub{find: func(clusterIDs []uint64) ([]*entity.K8sCrdClusterBriefEntity, error) {
 				called = true
 				require.Equal(t, ids, clusterIDs)
-				return []*entity.K8sCrdClusterEntity{}, nil
+				return []*entity.K8sCrdClusterBriefEntity{}, nil
 			}}
 			w := httptest.NewRecorder()
 			ctx, _ := gin.CreateTestContext(w)
@@ -80,4 +82,25 @@ func TestBatchGetClusterInfoByClusterIDs(t *testing.T) {
 			require.Equal(t, tt.wantCode == http.StatusOK, result.Result)
 		})
 	}
+}
+
+func TestBatchGetClusterInfoByClusterIDsSuccess(t *testing.T) {
+	stub := &batchClusterProviderStub{find: func(ids []uint64) ([]*entity.K8sCrdClusterBriefEntity, error) {
+		require.Equal(t, []uint64{101, 102}, ids)
+		return []*entity.K8sCrdClusterBriefEntity{
+			{Namespace: "ns-a", ClusterName: "cluster-a", K8sClusterName: "k8s-a"},
+			{Namespace: "ns-b", ClusterName: "cluster-b", K8sClusterName: "k8s-b"},
+		}, nil
+	}}
+	w := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(w)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/metadata/cluster/dbm/batch",
+		strings.NewReader(`{"clusterIds":[101,102]}`))
+	ctx.Request.Header.Set("Content-Type", "application/json")
+	NewClusterController(stub).BatchGetClusterInfoByClusterIDs(ctx)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	require.JSONEq(t,
+		`{"result":true,"code":200,"data":[{"namespace":"ns-a","clusterName":"cluster-a","k8sClusterName":"k8s-a"},{"namespace":"ns-b","clusterName":"cluster-b","k8sClusterName":"k8s-b"}],"message":"success","error":null}`,
+		w.Body.String())
 }

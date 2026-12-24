@@ -119,7 +119,8 @@ func (c *ClusterController) GetClusterInfoByClusterID(ctx *gin.Context) {
 	c.respondCluster(ctx, clusterInfo.ID)
 }
 
-// BatchGetClusterInfoByClusterIDs 按请求顺序返回匹配的集群详情，跳过不存在的 DBM cluster ID
+// BatchGetClusterInfoByClusterIDs 按请求顺序返回匹配的集群精简信息（namespace/clusterName/k8sClusterName），
+// 仅查询数据库、不请求 k8s，跳过不存在的 DBM cluster ID。
 func (c *ClusterController) BatchGetClusterInfoByClusterIDs(ctx *gin.Context) {
 	ctx.Set(commconst.APIName, commconst.APIMetaClusterBatchByClusterIDs)
 	var req request.BatchGetClusterRequest
@@ -132,19 +133,15 @@ func (c *ClusterController) BatchGetClusterInfoByClusterIDs(ctx *gin.Context) {
 			fmt.Errorf("clusterIds must contain at most %d IDs", request.MaxBatchClusterIDs)))
 		return
 	}
-	clusters, err := c.clusterProvider.FindByDbmClusterIDs(req.ClusterIDs)
+	clusters, err := c.clusterProvider.FindClusterBriefByDbmClusterIDs(req.ClusterIDs)
 	if err != nil {
 		api.ErrorResponse(ctx, errors.NewK8sDbsError(errors.GetMetaDataError, err))
 		return
 	}
-	data := make([]response.K8sCrdClusterResponse, 0, len(clusters))
+	data := make([]response.K8sCrdClusterBriefResponse, 0, len(clusters))
 	if err := copier.Copy(&data, clusters); err != nil {
 		api.ErrorResponse(ctx, errors.NewK8sDbsError(errors.GetMetaDataError, err))
 		return
-	}
-	for idx := range data {
-		data[idx].BkBizTitle = fmt.Sprintf("[%d]%s", data[idx].BkBizID, data[idx].BkBizName)
-		data[idx].TopoNameAlias = getTopoNameAlias(data[idx].AddonInfo.AddonType, data[idx].TopoName)
 	}
 	api.SuccessResponse(ctx, data, commconst.Success)
 }
