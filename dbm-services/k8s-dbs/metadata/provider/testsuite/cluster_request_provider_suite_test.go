@@ -103,6 +103,7 @@ func (suite *ClusterRequestProviderTestSuite) TearDownSuite() {
 
 func (suite *ClusterRequestProviderTestSuite) SetupTest() {
 	testhelper.InitTestTable(suite.mySqlContainer.ConnStr, constant.TbClusterRequestRecord, &model.ClusterRequestRecordModel{})
+	testhelper.InitTestTable(suite.mySqlContainer.ConnStr, constant.TbK8sCrdOpsRequest, &model.K8sCrdOpsRequestModel{})
 }
 
 func TestClusterRequestProvider(t *testing.T) {
@@ -192,4 +193,50 @@ func (suite *ClusterRequestProviderTestSuite) TestListRecords() {
 		assert.True(t, recordNames[record.RequestID], record.RequestID)
 	}
 
+}
+
+func (suite *ClusterRequestProviderTestSuite) TestListRecordsFillStatus() {
+	t := suite.T()
+	withStatus := &metaenitty.ClusterRequestRecordEntity{
+		RequestID:      "req-with-status",
+		K8sClusterName: "k8s_cluster",
+		ClusterName:    "cluster",
+		NameSpace:      "ns",
+		RequestType:    "CreateCluster",
+	}
+	withoutStatus := &metaenitty.ClusterRequestRecordEntity{
+		RequestID:      "req-without-status",
+		K8sClusterName: "k8s_cluster",
+		ClusterName:    "cluster",
+		NameSpace:      "ns",
+		RequestType:    "DeleteCluster",
+	}
+	_, err := suite.clusterProvider.CreateRequestRecord(withStatus)
+	assert.NoError(t, err)
+	_, err = suite.clusterProvider.CreateRequestRecord(withoutStatus)
+	assert.NoError(t, err)
+
+	db, err := testhelper.InitDBConnection(suite.mySqlContainer.ConnStr)
+	assert.NoError(t, err)
+	ops := &model.K8sCrdOpsRequestModel{
+		CrdClusterID:       1,
+		K8sClusterConfigID: 1,
+		RequestID:          "req-with-status",
+		OpsRequestName:     "op-1",
+		Status:             "Succeed",
+		CreatedBy:          "tester",
+		UpdatedBy:          "tester",
+	}
+	assert.NoError(t, db.Create(ops).Error)
+
+	pagin := commentity.Pagination{Page: 0, Limit: 10}
+	records, _, err := suite.clusterProvider.ListRecords(&metaenitty.ClusterRequestQueryParams{}, &pagin)
+	assert.NoError(t, err)
+
+	statusByRequestID := make(map[string]string)
+	for _, record := range records {
+		statusByRequestID[record.RequestID] = record.Status
+	}
+	assert.Equal(t, "Succeed", statusByRequestID["req-with-status"])
+	assert.Equal(t, constant.OpsRequestFailedStatus, statusByRequestID["req-without-status"])
 }

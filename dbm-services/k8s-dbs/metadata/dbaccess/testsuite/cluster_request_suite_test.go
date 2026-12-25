@@ -88,6 +88,7 @@ func (suite *ClusterRequestDbAccessTestSuite) TearDownSuite() {
 
 func (suite *ClusterRequestDbAccessTestSuite) SetupTest() {
 	testhelper.InitTestTable(suite.mySqlContainer.ConnStr, constant.TbClusterRequestRecord, &models.ClusterRequestRecordModel{})
+	testhelper.InitTestTable(suite.mySqlContainer.ConnStr, constant.TbK8sCrdOpsRequest, &models.K8sCrdOpsRequestModel{})
 }
 
 func (suite *ClusterRequestDbAccessTestSuite) TestCreateClusterRequest() {
@@ -173,4 +174,52 @@ func (suite *ClusterRequestDbAccessTestSuite) TestListClusterRequestByPage() {
 
 func TestClusterRequestDbAccess(t *testing.T) {
 	suite.Run(t, new(ClusterRequestDbAccessTestSuite))
+}
+
+func (suite *ClusterRequestDbAccessTestSuite) TestFindStatusByRequestIDs() {
+	t := suite.T()
+	db, err := testhelper.InitDBConnection(suite.mySqlContainer.ConnStr)
+	assert.NoError(t, err)
+
+	opsRequests := []*models.K8sCrdOpsRequestModel{
+		{
+			CrdClusterID:       1,
+			K8sClusterConfigID: 1,
+			RequestID:          "req-11111",
+			OpsRequestName:     "op-1",
+			Status:             "Succeed",
+			CreatedBy:          "tester",
+			UpdatedBy:          "tester",
+		},
+		{
+			CrdClusterID:       1,
+			K8sClusterConfigID: 1,
+			RequestID:          "req-22222",
+			OpsRequestName:     "op-2",
+			Status:             "Failed",
+			CreatedBy:          "tester",
+			UpdatedBy:          "tester",
+		},
+		{
+			CrdClusterID:       1,
+			K8sClusterConfigID: 1,
+			RequestID:          "req-33333",
+			OpsRequestName:     "op-3",
+			Status:             "",
+			CreatedBy:          "tester",
+			UpdatedBy:          "tester",
+		},
+	}
+	for _, ops := range opsRequests {
+		assert.NoError(t, db.Create(ops).Error)
+	}
+
+	statusMap, err := suite.dbAccess.FindStatusByRequestIDs([]string{"req-11111", "req-22222", "req-33333", "req-40404"})
+	assert.NoError(t, err)
+	assert.Equal(t, "Succeed", statusMap["req-11111"])
+	assert.Equal(t, "Failed", statusMap["req-22222"])
+	_, ok := statusMap["req-33333"]
+	assert.False(t, ok, "empty status should be filtered out")
+	_, ok = statusMap["req-40404"]
+	assert.False(t, ok, "non-existent request id should not be present")
 }

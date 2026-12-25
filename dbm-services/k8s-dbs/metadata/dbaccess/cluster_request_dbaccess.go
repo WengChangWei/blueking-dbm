@@ -41,6 +41,7 @@ type ClusterRequestRecordDbAccess interface {
 		[]*metamodel.ClusterRequestRecordModel, uint64, error)
 	FindLatestEmptyTicketByCondition(params *metaentity.UpdateClusterRequestParams) (
 		*metamodel.ClusterRequestRecordModel, error)
+	FindStatusByRequestIDs(requestIDs []string) (map[string]string, error)
 }
 
 // ClusterRequestRecordDbAccessImpl ClusterRequestRecordDbAccess 的具体实现
@@ -206,4 +207,34 @@ func (k *ClusterRequestRecordDbAccessImpl) FindLatestEmptyTicketByCondition(
 		return nil, errors.Wrapf(result.Error, "failed to find latest empty ticket record with params: %+v", params)
 	}
 	return &record, nil
+}
+
+// FindStatusByRequestIDs 根据 request_id 批量查询 tb_k8s_crd_opsrequest 的状态
+func (k *ClusterRequestRecordDbAccessImpl) FindStatusByRequestIDs(
+	requestIDs []string,
+) (map[string]string, error) {
+	statusMap := make(map[string]string, len(requestIDs))
+	if len(requestIDs) == 0 {
+		return statusMap, nil
+	}
+	type statusRow struct {
+		RequestID string `gorm:"column:request_id"`
+		Status    string `gorm:"column:status"`
+	}
+	var rows []statusRow
+	err := k.db.
+		Model(&metamodel.K8sCrdOpsRequestModel{}).
+		Select("request_id, status").
+		Where("request_id IN ? AND status <> ''", requestIDs).
+		Order("id DESC").
+		Find(&rows).Error
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to find opsRequest status by requestIDs %v", requestIDs)
+	}
+	for _, row := range rows {
+		if _, ok := statusMap[row.RequestID]; !ok {
+			statusMap[row.RequestID] = row.Status
+		}
+	}
+	return statusMap, nil
 }

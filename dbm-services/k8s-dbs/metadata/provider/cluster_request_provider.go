@@ -21,6 +21,7 @@ package provider
 
 import (
 	"k8s-dbs/common/entity"
+	"k8s-dbs/metadata/constant"
 	"k8s-dbs/metadata/dbaccess"
 	metaentity "k8s-dbs/metadata/entity"
 	metamodel "k8s-dbs/metadata/model"
@@ -78,6 +79,31 @@ func (k *ClusterRequestRecordProviderImpl) ListRecords(
 	var recordEntities []*metaentity.ClusterRequestRecordEntity
 	if err = copier.Copy(&recordEntities, recordModels); err != nil {
 		return nil, 0, errors.Wrapf(err, "failed to copy")
+	}
+
+	// 回填操作请求状态：按 request_id 关联 tb_k8s_crd_opsrequest，查不到或为空则置为 Failed
+	requestIDs := make([]string, 0, len(recordEntities))
+	requestIDSet := make(map[string]struct{}, len(recordEntities))
+	for _, record := range recordEntities {
+		if record.RequestID == "" {
+			continue
+		}
+		if _, ok := requestIDSet[record.RequestID]; ok {
+			continue
+		}
+		requestIDSet[record.RequestID] = struct{}{}
+		requestIDs = append(requestIDs, record.RequestID)
+	}
+	statusMap, err := k.dbAccess.FindStatusByRequestIDs(requestIDs)
+	if err != nil {
+		return nil, 0, errors.Wrapf(err, "failed to find opsRequest status")
+	}
+	for _, record := range recordEntities {
+		if status, ok := statusMap[record.RequestID]; ok && status != "" {
+			record.Status = status
+		} else {
+			record.Status = constant.OpsRequestFailedStatus
+		}
 	}
 	return recordEntities, count, nil
 
